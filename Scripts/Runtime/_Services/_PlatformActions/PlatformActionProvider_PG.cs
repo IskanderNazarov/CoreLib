@@ -34,6 +34,9 @@ namespace _Services._PlatformActions {
                 "game_distribution" => SupportedPlatform.GameDistribution,
                 "gamepix" => SupportedPlatform.GamePix,
                 "playgama" => SupportedPlatform.Playgama,
+                "playgama_sandbox" => SupportedPlatform.Playgama,
+                "portal" => SupportedPlatform.Playgama,
+                "standalone" => SupportedPlatform.Playgama,
                 _ => SupportedPlatform.Unknown
             };
         }
