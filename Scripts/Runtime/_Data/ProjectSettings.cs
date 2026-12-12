@@ -20,7 +20,8 @@ namespace _Data {
         GameDistribution,
         GamePix,
         Playgama,
-        GameMonetize
+        GameMonetize,
+        Mobile
     }
 
     [Serializable]
@@ -68,7 +69,8 @@ namespace _Data {
     
     public enum SDK_Type {
         Playgama, 
-        GamePush
+        GamePush,
+        Mobile
     }
 
     public enum EditorEventMode {

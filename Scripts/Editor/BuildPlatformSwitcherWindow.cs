@@ -33,6 +33,15 @@ namespace Core.Editor {
             }
         }
 
+        [MenuItem("Tools/NazoCore/Switch SDK/Mobile", priority = 112)]
+        public static void MenuSwitchToMobile() {
+            if (EditorUtility.DisplayDialog("Switch SDK to Mobile",
+                    "Are you sure you want to switch SDK to Mobile?\n\nThis will:\n- Set DEFINE to MOBILE\n- Set ProjectSettings.SDKType to Mobile",
+                    "Switch", "Cancel")) {
+                BuildPlatformSwitcher.SwitchToMobile();
+            }
+        }
+
         private void OnEnable() {
             RefreshSettings();
         }
@@ -59,8 +68,9 @@ namespace Core.Editor {
             PlayerSettings.GetScriptingDefineSymbols(activeTarget, out string[] currentDefines);
             bool hasPlaygamaDefine = currentDefines != null && System.Array.Exists(currentDefines, d => d.Trim() == BuildPlatformSwitcher.DEFINE_PLAYGAMA);
             bool hasGamepushDefine = currentDefines != null && System.Array.Exists(currentDefines, d => d.Trim() == BuildPlatformSwitcher.DEFINE_GAMEPUSH);
+            bool hasMobileDefine = currentDefines != null && System.Array.Exists(currentDefines, d => d.Trim() == BuildPlatformSwitcher.DEFINE_MOBILE);
 
-            string defineState = hasPlaygamaDefine ? "PLAYGAMA" : (hasGamepushDefine ? "GAMEPUSH" : "None / Other");
+            string defineState = hasPlaygamaDefine ? "PLAYGAMA" : (hasGamepushDefine ? "GAMEPUSH" : (hasMobileDefine ? "MOBILE" : "None / Other"));
             EditorGUILayout.LabelField("Active Define:", defineState);
 
             // ProjectSettings
@@ -91,6 +101,12 @@ namespace Core.Editor {
             GUI.backgroundColor = hasGamepushDefine ? new Color(0.6f, 1f, 0.6f) : Color.white;
             if (GUILayout.Button("Switch to GamePush", GUILayout.Height(38))) {
                 BuildPlatformSwitcher.SwitchToGamePush();
+                RefreshSettings();
+            }
+
+            GUI.backgroundColor = hasMobileDefine ? new Color(0.6f, 1f, 0.6f) : Color.white;
+            if (GUILayout.Button("Switch to Mobile", GUILayout.Height(38))) {
+                BuildPlatformSwitcher.SwitchToMobile();
                 RefreshSettings();
             }
 

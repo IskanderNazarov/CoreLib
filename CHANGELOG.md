@@ -3,6 +3,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.0] - 2026-12-12
+### Added
+- Added `SDK_Type.Mobile` and `SupportedPlatform.Mobile` in `ProjectSettings`.
+- Added `DataSaver_Mobile` (JSON file storage in `Application.persistentDataPath/Saves`).
+- Added default mobile stub implementations: `AdsService_Mobile`, `Purchaser_Mobile`, `RemoteConfig_Mobile`, `PlatformActionProvider_Mobile`, `LeaderboardService_Mobile`, `RatingService_Mobile`, `AchievementsService_Mobile`, and `LiveEventsService_Mobile`.
+- Added `InstallFor_Mobile()` bindings and `MOBILE` define support in `CoreServicesInstaller`.
+- Added `Mobile` option (`SwitchToMobile`, `DEFINE_MOBILE = "MOBILE"`) to `BuildPlatformSwitcher` and `BuildPlatformSwitcherWindow`.
+
 ## [1.1.8] - 2026-11-19
 ### Changed
 - Added `EditorEventMode` (`Disabled`, `MockActiveEvent`) and `EditorTestEventId` to `ProjectSettings` for controlling editor live event simulation without hardcoding `"TEST_EVENT"`.

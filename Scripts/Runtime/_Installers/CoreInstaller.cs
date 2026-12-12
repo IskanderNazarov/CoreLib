@@ -41,6 +41,9 @@ namespace __CoreGameLib._Scripts._Installers {
                     _analyticsServices.Add(new GamePushAnalyticsService());
                 }
 #endif
+                if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.Mobile) {
+                    _analyticsServices.Add(new ConsoleAnalyticsService());
+                }
             }
 
 #if PLAYGAMA
@@ -53,6 +56,9 @@ namespace __CoreGameLib._Scripts._Installers {
                 InstallFor_GamePush();
             }
 #endif
+            if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.Mobile) {
+                InstallFor_Mobile();
+            }
 #endif
 
             Container.Bind<NazCore>().FromNew().AsSingle().NonLazy();
@@ -76,6 +82,10 @@ namespace __CoreGameLib._Scripts._Installers {
             Container.Bind<IRemoteConfig>().To<RemoteConfig_PG>().FromNew().AsSingle().NonLazy();
             Container.BindInterfacesAndSelfTo<LeaderboardService_PG>().AsSingle().NonLazy();
             Container.Bind<IPlatformActionProvider>().To<PlatformActionProvider_PG>().AsSingle().NonLazy();
+#else
+            Container.Bind<IRemoteConfig>().To<RemoteConfig_Mobile>().FromNew().AsSingle().NonLazy();
+            Container.BindInterfacesAndSelfTo<LeaderboardService_Mobile>().AsSingle().NonLazy();
+            Container.Bind<IPlatformActionProvider>().To<PlatformActionProvider_Mobile>().AsSingle().NonLazy();
 #endif
             Container.Bind<IRatingService>().To<RatingService_Editor>().AsSingle().NonLazy();
             Container.Bind<IAchievementsService>().To<AchievementsService_Editor>().AsSingle().NonLazy();
@@ -113,5 +123,17 @@ namespace __CoreGameLib._Scripts._Installers {
             Container.Bind<ILiveEventsService>().To<LiveEventsService_GP>().AsSingle().NonLazy();
         }
 #endif
+
+        private void InstallFor_Mobile() {
+            Container.Bind<IDataSaver>().To<DataSaver_Mobile>().FromNew().AsSingle().NonLazy();
+            Container.BindInterfacesAndSelfTo<AdsService_Mobile>().FromNew().AsSingle();
+            Container.BindInterfacesAndSelfTo<Purchaser_Mobile>().FromNew().AsSingle();
+            Container.Bind<IRemoteConfig>().To<RemoteConfig_Mobile>().FromNew().AsSingle().NonLazy();
+            Container.BindInterfacesAndSelfTo<LeaderboardService_Mobile>().AsSingle().NonLazy();
+            Container.Bind<IPlatformActionProvider>().To<PlatformActionProvider_Mobile>().AsSingle().NonLazy();
+            Container.Bind<IRatingService>().To<RatingService_Mobile>().AsSingle().NonLazy();
+            Container.Bind<IAchievementsService>().To<AchievementsService_Mobile>().AsSingle().NonLazy();
+            Container.Bind<ILiveEventsService>().To<LiveEventsService_Mobile>().AsSingle().NonLazy();
+        }
     }
 }
