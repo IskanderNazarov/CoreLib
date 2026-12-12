@@ -1,4 +1,4 @@
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
 // Файл: Core/Services/Rating/RatingService_PG.cs
 using System;
 using Playgama;

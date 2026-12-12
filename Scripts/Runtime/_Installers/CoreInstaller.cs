@@ -31,7 +31,7 @@ namespace __CoreGameLib._Scripts._Installers {
             if (_projectSettings != null && _projectSettings.UseDirectYandexMetricaBridge) {
                 _analyticsServices.Add(new YandexMetricaAnalyticsService(_projectSettings.YandexMetricaCounterId));
             } else {
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
                 if (_projectSettings.SDKType == SDK_Type.Playgama) {
                     //_analyticsServices.Add(new PlaygamaAnalyticsService());
                 }
@@ -46,7 +46,7 @@ namespace __CoreGameLib._Scripts._Installers {
                 }
             }
 
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
             if (_projectSettings.SDKType == SDK_Type.Playgama) {
                 InstallFor_Playgama();
             }
@@ -78,7 +78,7 @@ namespace __CoreGameLib._Scripts._Installers {
             Container.Bind<IRemoteConfig>().To<RemoteConfig_GP>().FromNew().AsSingle().NonLazy();
             Container.BindInterfacesAndSelfTo<LeaderboardService_GP>().AsSingle().NonLazy();
             Container.Bind<IPlatformActionProvider>().To<PlatformActionProvider_GP>().AsSingle().NonLazy();
-#elif PLAYGAMA
+#elif PLAYGAMA && UNITY_WEBGL
             Container.Bind<IRemoteConfig>().To<RemoteConfig_PG>().FromNew().AsSingle().NonLazy();
             Container.BindInterfacesAndSelfTo<LeaderboardService_PG>().AsSingle().NonLazy();
             Container.Bind<IPlatformActionProvider>().To<PlatformActionProvider_PG>().AsSingle().NonLazy();
@@ -92,7 +92,7 @@ namespace __CoreGameLib._Scripts._Installers {
             Container.Bind<ILiveEventsService>().To<LiveEventsService_Editor>().AsSingle().NonLazy();
         }
 
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
         private void InstallFor_Playgama() {
             Container.Bind<IDataSaver>().To<DataSaver_PG>().FromNew().AsSingle().NonLazy();
             Container.BindInterfacesAndSelfTo<AdsService_PG>().FromNew().AsSingle();

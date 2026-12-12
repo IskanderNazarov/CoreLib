@@ -1,4 +1,4 @@
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
 // Файл: Core/Ads/AdsService_PG.cs
 
 using System;

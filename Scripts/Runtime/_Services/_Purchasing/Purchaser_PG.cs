@@ -1,4 +1,4 @@
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
 // file: assets/_coregame/_scripts/purchasing/purchaser.cs
 // assembly: corelib.asmdef
 

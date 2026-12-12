@@ -1,4 +1,4 @@
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using Playgama;

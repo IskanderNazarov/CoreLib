@@ -1,4 +1,4 @@
-#if PLAYGAMA
+#if PLAYGAMA && UNITY_WEBGL
 // Файл: Core/Services/Lang/PlatformActionProvider_PG.cs
 
 using _Data;

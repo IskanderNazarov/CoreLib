@@ -3,6 +3,10 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.2.1] - 2026-12-12
+### Fixed
+- Guarded `PLAYGAMA` implementations (`*_PG.cs`) and `CoreServicesInstaller` Playgama bindings with `UNITY_WEBGL` so compiling for Android/iOS with `com.playgama.bridge` installed does not fail.
+
 ## [1.2.0] - 2026-12-12
 ### Added
 - Added `SDK_Type.Mobile` and `SupportedPlatform.Mobile` in `ProjectSettings`.
