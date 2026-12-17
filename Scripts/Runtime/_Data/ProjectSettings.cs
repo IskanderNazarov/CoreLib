@@ -21,7 +21,17 @@ namespace _Data {
         GamePix,
         Playgama,
         GameMonetize,
-        Mobile
+        Mobile,
+        // Added in 1.3.1. Append only: values are serialized as ints.
+        Lagged,
+        Xiaomi,
+        YouTube,
+        MicrosoftStore,
+        Samsung,
+        GameSnacks,
+        Facebook,
+        Reddit,
+        MSN
     }
 
     [Serializable]

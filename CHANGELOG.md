@@ -3,6 +3,11 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.3.1] - 2026-12-17
+### Added
+- New `SupportedPlatform` entries matching Playgama Bridge platform ids: `Lagged` (`lagged`), `Xiaomi` (`xiaomi`), `YouTube` (`youtube`), `MicrosoftStore` (`microsoft_store`), `Samsung` (`samsung`), `GameSnacks` (`gamesnacks`), `Facebook` (`facebook`), `Reddit` (`reddit`), `MSN` (`msn`).
+- `PlatformActionProvider_PG` maps these ids to the new platforms.
+
 ## [1.3.0] - 2026-12-17
 ### Added
 - Ads / IAP availability switches in `ProjectSettings`: per SDK type (`sdkFeaturesConfigs`, all enabled by default) and per platform (`PlatformConfig.adsEnabled` / `iapEnabled`).

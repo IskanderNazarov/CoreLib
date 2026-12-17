@@ -37,6 +37,15 @@ namespace _Services._PlatformActions {
                 "playgama_sandbox" => SupportedPlatform.Playgama,
                 "portal" => SupportedPlatform.Playgama,
                 "standalone" => SupportedPlatform.Playgama,
+                "lagged" => SupportedPlatform.Lagged,
+                "xiaomi" => SupportedPlatform.Xiaomi,
+                "youtube" => SupportedPlatform.YouTube,
+                "microsoft_store" => SupportedPlatform.MicrosoftStore,
+                "samsung" => SupportedPlatform.Samsung,
+                "gamesnacks" => SupportedPlatform.GameSnacks,
+                "facebook" => SupportedPlatform.Facebook,
+                "reddit" => SupportedPlatform.Reddit,
+                "msn" => SupportedPlatform.MSN,
                 _ => SupportedPlatform.Unknown
             };
         }
