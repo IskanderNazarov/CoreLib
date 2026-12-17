@@ -28,7 +28,6 @@ public class NazCore {
     public async UniTask Initialize(
         IAsyncInitializable saveManager,
         IKeysStorage rcKeysStorage = null,
-        bool iapSupported = false,
         bool platformVariableSupported = true,
         Action<string, float> onServiceProgress = null) {
         
@@ -57,7 +56,7 @@ public class NazCore {
         onServiceProgress?.Invoke("RemoteConfig_Initialized", 0.4f);
 
         // 4. Инициализация Purchaser
-        await _purchaser.Initialize(iapSupported);
+        await _purchaser.Initialize(IsIapSupported());
         onServiceProgress?.Invoke("Purchaser_Initialized", 0.6f);
 
         // 5. Инициализация Localizer
@@ -74,7 +73,6 @@ public class NazCore {
         IKeysStorage rcKeysStorage = null,
         string saveKey = null,
         Action<string, string> onDataLoaded = null,
-        bool iapSupported = false,
         Action<string> onServiceProgress = null) {
         // 1. Инициализация SDK (GamePush / Playgama)
         await InitSDK();
@@ -93,7 +91,7 @@ public class NazCore {
         onServiceProgress?.Invoke("RemoteConfig_Initialized");
 
         // 4. Инициализация Purchaser
-        await _purchaser.Initialize(iapSupported);
+        await _purchaser.Initialize(IsIapSupported());
         onServiceProgress?.Invoke("Purchaser_Initialized");
 
         // 5. Инициализация Localizer
@@ -107,6 +105,10 @@ public class NazCore {
         }
 
         onServiceProgress?.Invoke("DataSaver_Initialized");
+    }
+
+    private bool IsIapSupported() {
+        return _projectSettings.IsIapEnabled(_platformActionProvider.GetCurrentPlatform());
     }
 
     private async UniTask InitSDK() {

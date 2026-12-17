@@ -22,6 +22,7 @@ namespace _Services._AdsService {
         private readonly ProjectSettings _projectSettings;
         private readonly IPlatformActionProvider _platformProvider;
         private PlatformConfig _platformConfig;
+        private bool _adsEnabled = true;
 
         [Inject]
         public AdsService_PG(ProjectSettings projectSettings, IPlatformActionProvider platformProvider) {
@@ -35,6 +36,7 @@ namespace _Services._AdsService {
 
             SupportedPlatform currentPlatform = _platformProvider.GetCurrentPlatform();
             _platformConfig = _projectSettings.GetAdConfig(currentPlatform);
+            _adsEnabled = _projectSettings.IsAdsEnabled(currentPlatform);
 
             Bridge.advertisement.interstitialStateChanged += OnInterstitialStateChanged;
             Bridge.advertisement.rewardedStateChanged += OnRewardedStateChanged;
@@ -60,7 +62,7 @@ namespace _Services._AdsService {
 #endif
 
             // 1. Проверяем разрешенные плейсменты из ProjectSettings
-            if (!_platformConfig.allowedPlacements.HasFlag(placementType)) {
+            if (!_adsEnabled || !_platformConfig.allowedPlacements.HasFlag(placementType)) {
                 onAdClosed?.Invoke();
                 return;
             }
@@ -116,6 +118,11 @@ namespace _Services._AdsService {
             onAdClosed?.Invoke();
             return;
 #endif
+
+            if (!_adsEnabled) {
+                onAdClosed?.Invoke();
+                return;
+            }
 
             _onRewardGranted = onRewardGranted;
             _onRewardedAdClosed = onAdClosed;

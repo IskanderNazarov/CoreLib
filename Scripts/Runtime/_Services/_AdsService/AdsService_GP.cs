@@ -14,6 +14,7 @@ namespace _Services._AdsService {
         private readonly ProjectSettings _projectSettings;
         private readonly IPlatformActionProvider _platformProvider;
         private PlatformConfig _platformConfig;
+        private bool _adsEnabled = true;
 
         [Inject]
         public AdsService_GP(ProjectSettings projectSettings, IPlatformActionProvider platformProvider) {
@@ -24,6 +25,7 @@ namespace _Services._AdsService {
         public void Initialize() {
             SupportedPlatform currentPlatform = _platformProvider.GetCurrentPlatform(); 
             _platformConfig = _projectSettings.GetAdConfig(currentPlatform);
+            _adsEnabled = _projectSettings.IsAdsEnabled(currentPlatform);
         }
 
         public event Action OnAdStart;
@@ -41,7 +43,7 @@ namespace _Services._AdsService {
 #endif
 
             // 1. Проверяем разрешено ли показывать рекламу в этот момент для этой площадки
-            if (!_platformConfig.allowedPlacements.HasFlag(placementType)) {
+            if (!_adsEnabled || !_platformConfig.allowedPlacements.HasFlag(placementType)) {
                 onAdClosed?.Invoke();
                 return;
             }
@@ -73,7 +75,7 @@ namespace _Services._AdsService {
             return;
 #endif
 
-            if (!GP_Ads.IsRewardedAvailable()) {
+            if (!_adsEnabled || !GP_Ads.IsRewardedAvailable()) {
                 onAdClosed?.Invoke();
                 return;
             }
@@ -103,7 +105,7 @@ namespace _Services._AdsService {
             return;
 #endif
 
-            if (!GP_Ads.IsPreloaderAvailable()) {
+            if (!_adsEnabled || !GP_Ads.IsPreloaderAvailable()) {
                 onAdClosed?.Invoke();
                 return;
             }

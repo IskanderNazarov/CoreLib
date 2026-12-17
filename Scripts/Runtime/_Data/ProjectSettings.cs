@@ -29,6 +29,19 @@ namespace _Data {
         public SupportedPlatform platform;
         public AdPlacementType allowedPlacements = AdPlacementType.All;
         public string leaderboardID;
+        [Tooltip("Are ads available on this platform.")]
+        public bool adsEnabled = true;
+        [Tooltip("Are in-app purchases available on this platform.")]
+        public bool iapEnabled = true;
+    }
+
+    [Serializable]
+    public class SdkFeaturesConfig {
+        public SDK_Type sdkType;
+        [Tooltip("Are ads available for this SDK type.")]
+        public bool adsEnabled = true;
+        [Tooltip("Are in-app purchases available for this SDK type.")]
+        public bool iapEnabled = true;
     }
 
     [CreateAssetMenu(fileName = "ProjectSettings", menuName = "Data/ProjectSettings", order = 10)]
@@ -42,9 +55,14 @@ namespace _Data {
         public int FirstInterstitialTime = 60;
         public int minimumDelayBetweenInterstitial = 60;
 
-        [FormerlySerializedAs("defaultAdConfig")] [Header("Ads Placements Config")]
+        [Header("Features Availability Config (Ads / IAP)")]
+        [Tooltip("Ads / IAP availability per SDK type. A missing SDK type means everything is enabled.")]
+        public List<SdkFeaturesConfig> sdkFeaturesConfigs = new List<SdkFeaturesConfig>();
+
+        [FormerlySerializedAs("defaultAdConfig")]
         public PlatformConfig defaultConfig; // Если платформа не найдена
-        public List<PlatformConfig> platformAdConfigs = new List<PlatformConfig>();
+        [FormerlySerializedAs("platformAdConfigs")]
+        public List<PlatformConfig> platformConfigs = new List<PlatformConfig>();
         
         public LocalesSettings LocalesSettings;
 
@@ -62,9 +80,37 @@ namespace _Data {
 
         // Метод для быстрого получения конфига
         public PlatformConfig GetAdConfig(SupportedPlatform currentPlatform) {
-            var config = platformAdConfigs.Find(c => c.platform == currentPlatform);
+            var config = platformConfigs.Find(c => c.platform == currentPlatform);
             return config ?? defaultConfig;
         }
+
+        private SdkFeaturesConfig GetSdkFeatures(SDK_Type sdkType) {
+            return sdkFeaturesConfigs.Find(c => c.sdkType == sdkType);
+        }
+
+        /// <summary>Ads are available only if enabled for both the current SDK type and the platform.</summary>
+        public bool IsAdsEnabled(SupportedPlatform currentPlatform) {
+            var sdk = GetSdkFeatures(SDKType);
+            var platform = GetAdConfig(currentPlatform);
+            return (sdk == null || sdk.adsEnabled) && (platform == null || platform.adsEnabled);
+        }
+
+        /// <summary>In-app purchases are available only if enabled for both the current SDK type and the platform.</summary>
+        public bool IsIapEnabled(SupportedPlatform currentPlatform) {
+            var sdk = GetSdkFeatures(SDKType);
+            var platform = GetAdConfig(currentPlatform);
+            return (sdk == null || sdk.iapEnabled) && (platform == null || platform.iapEnabled);
+        }
+
+#if UNITY_EDITOR
+        private void OnValidate() {
+            foreach (SDK_Type type in Enum.GetValues(typeof(SDK_Type))) {
+                if (!sdkFeaturesConfigs.Exists(c => c.sdkType == type)) {
+                    sdkFeaturesConfigs.Add(new SdkFeaturesConfig { sdkType = type });
+                }
+            }
+        }
+#endif
     }
     
     public enum SDK_Type {
