@@ -52,6 +52,8 @@ namespace _Data {
         public bool adsEnabled = true;
         [Tooltip("Are in-app purchases available for this SDK type.")]
         public bool iapEnabled = true;
+        [Tooltip("Analytics provider used when this SDK type is active. Auto uses SDK default (or legacy UseDirectYandexMetricaBridge).")]
+        public AnalyticsProviderType analyticsProvider = AnalyticsProviderType.Auto;
     }
 
     [CreateAssetMenu(fileName = "ProjectSettings", menuName = "Data/ProjectSettings", order = 10)]
@@ -77,7 +79,7 @@ namespace _Data {
         public LocalesSettings LocalesSettings;
 
         [Header("Analytics Settings")]
-        [Tooltip("If enabled, events will be sent directly to Yandex Metrika via jslib bridge with full parameters.")]
+        [Tooltip("Legacy fallback (used only when SdkFeaturesConfig.analyticsProvider is Auto). Configure per-SDK analytics in Sdk Features Configs above.")]
         public bool UseDirectYandexMetricaBridge = false;
         [Tooltip("Optional custom Yandex Metrika Counter ID (leave 0 to use window.yandexMetricaCounterId or auto-detected).")]
         public long YandexMetricaCounterId = 0;
@@ -112,6 +114,28 @@ namespace _Data {
             return (sdk == null || sdk.iapEnabled) && (platform == null || platform.iapEnabled);
         }
 
+        /// <summary>
+        /// Resolves the analytics provider for the currently active SDKType.
+        /// Falls back to legacy UseDirectYandexMetricaBridge or SDK defaults when set to Auto.
+        /// </summary>
+        public AnalyticsProviderType GetAnalyticsProvider() {
+            var sdk = GetSdkFeatures(SDKType);
+            if (sdk != null && sdk.analyticsProvider != AnalyticsProviderType.Auto) {
+                return sdk.analyticsProvider;
+            }
+
+            if (UseDirectYandexMetricaBridge) {
+                return AnalyticsProviderType.YandexMetricaDirect;
+            }
+
+            return SDKType switch {
+                SDK_Type.Playgama => AnalyticsProviderType.Playgama,
+                SDK_Type.GamePush => AnalyticsProviderType.GamePush,
+                SDK_Type.Mobile => AnalyticsProviderType.Console,
+                _ => AnalyticsProviderType.None
+            };
+        }
+
 #if UNITY_EDITOR
         private void OnValidate() {
             foreach (SDK_Type type in Enum.GetValues(typeof(SDK_Type))) {
@@ -127,6 +151,15 @@ namespace _Data {
         Playgama, 
         GamePush,
         Mobile
+    }
+
+    public enum AnalyticsProviderType {
+        Auto = 0,
+        YandexMetricaDirect = 1,
+        GamePush = 2,
+        Playgama = 3,
+        Console = 4,
+        None = 5
     }
 
     public enum EditorEventMode {

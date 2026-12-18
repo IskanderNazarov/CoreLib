@@ -28,21 +28,32 @@ namespace __CoreGameLib._Scripts._Installers {
             _analyticsServices.Add(new ConsoleAnalyticsService());
             InstallFor_Editor();
 #else
-            if (_projectSettings != null && _projectSettings.UseDirectYandexMetricaBridge) {
-                _analyticsServices.Add(new YandexMetricaAnalyticsService(_projectSettings.YandexMetricaCounterId));
-            } else {
+            if (_projectSettings != null) {
+                var provider = _projectSettings.GetAnalyticsProvider();
+                switch (provider) {
+                    case AnalyticsProviderType.YandexMetricaDirect:
+                        _analyticsServices.Add(new YandexMetricaAnalyticsService(_projectSettings.YandexMetricaCounterId));
+                        break;
+                    case AnalyticsProviderType.Playgama:
 #if PLAYGAMA && UNITY_WEBGL
-                if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.Playgama) {
-                    _analyticsServices.Add(new PlaygamaAnalyticsService());
-                }
+                        _analyticsServices.Add(new PlaygamaAnalyticsService());
+#else
+                        Debug.LogWarning("[CoreServicesInstaller] AnalyticsProviderType.Playgama selected, but PLAYGAMA && UNITY_WEBGL defines are not active.");
 #endif
+                        break;
+                    case AnalyticsProviderType.GamePush:
 #if GAMEPUSH
-                if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.GamePush) {
-                    _analyticsServices.Add(new GamePushAnalyticsService());
-                }
+                        _analyticsServices.Add(new GamePushAnalyticsService());
+#else
+                        Debug.LogWarning("[CoreServicesInstaller] AnalyticsProviderType.GamePush selected, but GAMEPUSH define is not active.");
 #endif
-                if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.Mobile) {
-                    _analyticsServices.Add(new ConsoleAnalyticsService());
+                        break;
+                    case AnalyticsProviderType.Console:
+                        _analyticsServices.Add(new ConsoleAnalyticsService());
+                        break;
+                    case AnalyticsProviderType.None:
+                    default:
+                        break;
                 }
             }
 
