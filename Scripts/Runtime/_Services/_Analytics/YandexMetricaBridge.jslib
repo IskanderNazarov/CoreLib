@@ -15,19 +15,21 @@ var YandexMetricaBridgePlugin = {
             return 0;
         },
 
+        parseParams: function (paramsJson) {
+            if (!paramsJson || paramsJson.length === 0) return undefined;
+            try {
+                return JSON.parse(paramsJson);
+            } catch (e) {
+                console.warn('[YandexMetricaBridge] Failed to parse params JSON:', e);
+                return undefined;
+            }
+        },
+
         sendGoal: function (counterId, eventName, paramsJson) {
-            if (typeof window === 'undefined') return;
+            if (typeof window === 'undefined' || !eventName) return;
 
             var targetCounterId = counterId || yandexMetricaBridge.findCounterId();
-
-            var parsedParams = undefined;
-            if (paramsJson && paramsJson.length > 0) {
-                try {
-                    parsedParams = JSON.parse(paramsJson);
-                } catch (e) {
-                    console.warn('[YandexMetricaBridge] Failed to parse params JSON:', e);
-                }
-            }
+            var parsedParams = yandexMetricaBridge.parseParams(paramsJson);
 
             // 1. Try window.ym standard function
             if (typeof window.ym === 'function') {
@@ -40,7 +42,6 @@ var YandexMetricaBridgePlugin = {
                         }
                         return;
                     } else {
-                        // In case counterId is omitted in ym call
                         if (parsedParams !== undefined) {
                             window.ym('reachGoal', eventName, parsedParams);
                         } else {
@@ -49,7 +50,7 @@ var YandexMetricaBridgePlugin = {
                         return;
                     }
                 } catch (e) {
-                    console.error('[YandexMetricaBridge] Error calling window.ym:', e);
+                    console.error('[YandexMetricaBridge] Error calling window.ym reachGoal:', e);
                 }
             }
 
@@ -65,12 +66,51 @@ var YandexMetricaBridgePlugin = {
                         }
                         return;
                     } catch (e) {
-                        console.error('[YandexMetricaBridge] Error calling ' + yaCounterName + ':', e);
+                        console.error('[YandexMetricaBridge] Error calling ' + yaCounterName + '.reachGoal:', e);
                     }
                 }
             }
 
-            console.warn('[YandexMetricaBridge] Yandex Metrika is not initialized (ym or counter not found). Event:', eventName, parsedParams);
+            console.warn('[YandexMetricaBridge] Yandex Metrika is not initialized (ym or counter not found). Goal:', eventName, parsedParams);
+        },
+
+        sendParams: function (counterId, eventName, paramsJson) {
+            if (typeof window === 'undefined' || !eventName) return;
+
+            var targetCounterId = counterId || yandexMetricaBridge.findCounterId();
+            var parsedParams = yandexMetricaBridge.parseParams(paramsJson);
+            var payload = {};
+            payload[eventName] = parsedParams !== undefined ? parsedParams : true;
+
+            // 1. Try window.ym standard function
+            if (typeof window.ym === 'function') {
+                try {
+                    if (targetCounterId) {
+                        window.ym(targetCounterId, 'params', payload);
+                        return;
+                    } else {
+                        window.ym('params', payload);
+                        return;
+                    }
+                } catch (e) {
+                    console.error('[YandexMetricaBridge] Error calling window.ym params:', e);
+                }
+            }
+
+            // 2. Fallback to Ya.Metrika / yaCounterXXXXX
+            if (targetCounterId) {
+                var yaCounterName = 'yaCounter' + targetCounterId;
+                if (typeof window[yaCounterName] !== 'undefined' && typeof window[yaCounterName].params === 'function') {
+                    try {
+                        window[yaCounterName].params(payload);
+                        return;
+                    } catch (e) {
+                        console.error('[YandexMetricaBridge] Error calling ' + yaCounterName + '.params:', e);
+                    }
+                }
+            }
+
+            console.warn('[YandexMetricaBridge] Yandex Metrika is not initialized (ym or counter not found). Params:', payload);
         }
     },
 
@@ -81,6 +121,16 @@ var YandexMetricaBridgePlugin = {
             yandexMetricaBridge.sendGoal(counterId, eventName, paramsJson);
         } catch (e) {
             console.error('[YandexMetricaBridge] ReachGoal error:', e);
+        }
+    },
+
+    YandexMetricaBridge_SendParams: function (counterId, eventNamePtr, paramsJsonPtr) {
+        var eventName = UTF8ToString(eventNamePtr);
+        var paramsJson = paramsJsonPtr ? UTF8ToString(paramsJsonPtr) : '';
+        try {
+            yandexMetricaBridge.sendParams(counterId, eventName, paramsJson);
+        } catch (e) {
+            console.error('[YandexMetricaBridge] SendParams error:', e);
         }
     }
 };

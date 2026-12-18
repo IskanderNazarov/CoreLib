@@ -32,12 +32,12 @@ namespace __CoreGameLib._Scripts._Installers {
                 _analyticsServices.Add(new YandexMetricaAnalyticsService(_projectSettings.YandexMetricaCounterId));
             } else {
 #if PLAYGAMA && UNITY_WEBGL
-                if (_projectSettings.SDKType == SDK_Type.Playgama) {
-                    //_analyticsServices.Add(new PlaygamaAnalyticsService());
+                if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.Playgama) {
+                    _analyticsServices.Add(new PlaygamaAnalyticsService());
                 }
 #endif
 #if GAMEPUSH
-                if (_projectSettings.SDKType == SDK_Type.GamePush) {
+                if (_projectSettings != null && _projectSettings.SDKType == SDK_Type.GamePush) {
                     _analyticsServices.Add(new GamePushAnalyticsService());
                 }
 #endif
