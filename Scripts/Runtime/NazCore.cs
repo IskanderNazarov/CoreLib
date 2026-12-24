@@ -49,8 +49,9 @@ public class NazCore {
         onServiceProgress?.Invoke("AdsService_Initialized", 0.3f);
 
         // 3. Инициализация RemoteConfig
-        if (rcKeysStorage != null) {
-            await _remoteConfig.LoadConfigs(rcKeysStorage, platformVariableSupported);
+        var effectiveKeysStorage = ResolveKeysStorage(rcKeysStorage);
+        if (effectiveKeysStorage != null) {
+            await _remoteConfig.LoadConfigs(effectiveKeysStorage, platformVariableSupported);
         }
 
         onServiceProgress?.Invoke("RemoteConfig_Initialized", 0.4f);
@@ -84,8 +85,9 @@ public class NazCore {
         onServiceProgress?.Invoke("AdsService_Initialized");
 
         // 3. Инициализация RemoteConfig
-        if (rcKeysStorage != null) {
-            await _remoteConfig.LoadConfigs(rcKeysStorage);
+        var effectiveKeysStorage = ResolveKeysStorage(rcKeysStorage);
+        if (effectiveKeysStorage != null) {
+            await _remoteConfig.LoadConfigs(effectiveKeysStorage);
         }
 
         onServiceProgress?.Invoke("RemoteConfig_Initialized");
@@ -105,6 +107,18 @@ public class NazCore {
         }
 
         onServiceProgress?.Invoke("DataSaver_Initialized");
+    }
+
+    private IKeysStorage ResolveKeysStorage(IKeysStorage explicitStorage) {
+        if (explicitStorage != null) {
+            return explicitStorage;
+        }
+
+        if (_projectSettings != null && _projectSettings.HasRemoteConfigDefaults) {
+            return _projectSettings;
+        }
+
+        return null;
     }
 
     private bool IsIapSupported() {

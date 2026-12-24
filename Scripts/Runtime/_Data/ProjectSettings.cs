@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using _Services._AdsService;
 using _Services._Localization;
+using _Services._RemoteConfig;
 #if GAMEPUSH
 using GamePush;
 #endif
@@ -56,8 +58,19 @@ namespace _Data {
         public AnalyticsProviderType analyticsProvider = AnalyticsProviderType.Auto;
     }
 
+    [Serializable]
+    public class RemoteConfigDefaultEntry {
+        [Tooltip("Remote Config key name (must be unique).")]
+        public string key = "";
+        [Tooltip("Default value stored as a string.")]
+        public string defaultValue = "";
+        [Tooltip("Optional note explaining what this key controls and its allowed values.")]
+        [TextArea(1, 3)]
+        public string comment = "";
+    }
+
     [CreateAssetMenu(fileName = "ProjectSettings", menuName = "Data/ProjectSettings", order = 10)]
-    public class ProjectSettings : ScriptableObject {
+    public class ProjectSettings : ScriptableObject, IKeysStorage {
         
         [Header("SDK Selection")]
         public SDK_Type SDKType = SDK_Type.Playgama;
@@ -89,6 +102,18 @@ namespace _Data {
         public EditorEventMode EditorEventMode = EditorEventMode.Disabled;
         [Tooltip("Event ID used in Unity Editor when EditorEventMode is MockActiveEvent (e.g., halloween_2026, new_year_2027).")]
         public string EditorTestEventId = "";
+
+        [Header("Remote Config Defaults")]
+        [Tooltip("Default Remote Config key/value pairs (all values are strings).")]
+        public List<RemoteConfigDefaultEntry> remoteConfigDefaults = new List<RemoteConfigDefaultEntry>();
+
+        [NonSerialized] private Dictionary<string, object> _rcDefaultsCache;
+        [NonSerialized] private List<string> _rcKeysCache;
+        [NonSerialized] private Dictionary<string, object> _rcRuntimeOverrides;
+
+        public bool HasRemoteConfigDefaults =>
+            (remoteConfigDefaults != null && remoteConfigDefaults.Count > 0) ||
+            (_rcRuntimeOverrides != null && _rcRuntimeOverrides.Count > 0);
 
         // Метод для быстрого получения конфига
         public PlatformConfig GetAdConfig(SupportedPlatform currentPlatform) {
@@ -136,8 +161,174 @@ namespace _Data {
             };
         }
 
+        #region IKeysStorage (Remote Config Defaults)
+
+        public List<string> GetAllKeys() {
+            EnsureRemoteConfigCache();
+            return new List<string>(_rcKeysCache);
+        }
+
+        public Dictionary<string, object> GetDefaultValues() {
+            EnsureRemoteConfigCache();
+            return new Dictionary<string, object>(_rcDefaultsCache);
+        }
+
+        public T GetDefaultValue<T>(string key) {
+            if (string.IsNullOrWhiteSpace(key)) {
+                return default;
+            }
+
+            EnsureRemoteConfigCache();
+
+            if (!_rcDefaultsCache.TryGetValue(key, out var value) &&
+                !_rcDefaultsCache.TryGetValue(key.Trim(), out value)) {
+                return default;
+            }
+
+            if (value is T tValue) {
+                return tValue;
+            }
+
+            if (value is string str && TryConvertString(str, out T converted)) {
+                return converted;
+            }
+
+            return default;
+        }
+
+        public void TryToAddDefaultValue(string key, object value) {
+            if (string.IsNullOrWhiteSpace(key)) {
+                Debug.LogWarning("[ProjectSettings] Ignored TryToAddDefaultValue with empty key.");
+                return;
+            }
+
+            var normalizedKey = key.Trim();
+            _rcRuntimeOverrides ??= new Dictionary<string, object>();
+            _rcRuntimeOverrides[normalizedKey] = value ?? string.Empty;
+            InvalidateRemoteConfigCache();
+        }
+
+        public void ClearRuntimeRemoteConfigOverrides() {
+            _rcRuntimeOverrides?.Clear();
+            InvalidateRemoteConfigCache();
+        }
+
+        public bool HasRemoteConfigKey(string key) {
+            if (string.IsNullOrWhiteSpace(key)) {
+                return false;
+            }
+
+            EnsureRemoteConfigCache();
+            return _rcDefaultsCache.ContainsKey(key) || _rcDefaultsCache.ContainsKey(key.Trim());
+        }
+
+        public string GetRemoteConfigDefaultString(string key, string fallback = "") {
+            if (string.IsNullOrWhiteSpace(key)) {
+                return fallback;
+            }
+
+            EnsureRemoteConfigCache();
+            if (_rcDefaultsCache.TryGetValue(key, out var value) ||
+                _rcDefaultsCache.TryGetValue(key.Trim(), out value)) {
+                return value?.ToString() ?? fallback;
+            }
+
+            return fallback;
+        }
+
+        public void InvalidateRemoteConfigCache() {
+            _rcDefaultsCache = null;
+            _rcKeysCache = null;
+        }
+
+        private void EnsureRemoteConfigCache() {
+            if (_rcDefaultsCache != null && _rcKeysCache != null) {
+                return;
+            }
+
+            _rcDefaultsCache = new Dictionary<string, object>();
+            var duplicateKeys = new HashSet<string>();
+
+            if (remoteConfigDefaults != null) {
+                for (int i = 0; i < remoteConfigDefaults.Count; i++) {
+                    var entry = remoteConfigDefaults[i];
+                    if (entry == null) {
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(entry.key)) {
+                        continue;
+                    }
+
+                    var trimmedKey = entry.key.Trim();
+                    if (_rcDefaultsCache.ContainsKey(trimmedKey)) {
+                        if (duplicateKeys.Add(trimmedKey)) {
+                            Debug.LogWarning($"[ProjectSettings] Duplicate Remote Config key '{trimmedKey}' at index {i}. Keeping the first value.");
+                        }
+                        continue;
+                    }
+
+                    _rcDefaultsCache.Add(trimmedKey, entry.defaultValue ?? string.Empty);
+                }
+            }
+
+            if (_rcRuntimeOverrides != null) {
+                foreach (var kv in _rcRuntimeOverrides) {
+                    _rcDefaultsCache[kv.Key] = kv.Value ?? string.Empty;
+                }
+            }
+
+            _rcKeysCache = new List<string>(_rcDefaultsCache.Keys);
+        }
+
+        private static bool TryConvertString<T>(string str, out T result) {
+            result = default;
+            var targetType = typeof(T);
+
+            if (targetType == typeof(int) && int.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intVal)) {
+                result = (T)(object)intVal;
+                return true;
+            }
+
+            if (targetType == typeof(long) && long.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out var longVal)) {
+                result = (T)(object)longVal;
+                return true;
+            }
+
+            if (targetType == typeof(float) && float.TryParse(str, NumberStyles.Float, CultureInfo.InvariantCulture, out var floatVal)) {
+                result = (T)(object)floatVal;
+                return true;
+            }
+
+            if (targetType == typeof(bool)) {
+                if (bool.TryParse(str, out var boolVal)) {
+                    result = (T)(object)boolVal;
+                    return true;
+                }
+
+                if (int.TryParse(str, NumberStyles.Integer, CultureInfo.InvariantCulture, out var boolInt)) {
+                    result = (T)(object)(boolInt != 0);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        #endregion
+
+        private void OnEnable() {
+            InvalidateRemoteConfigCache();
+        }
+
 #if UNITY_EDITOR
         private void OnValidate() {
+            InvalidateRemoteConfigCache();
+
+            if (sdkFeaturesConfigs == null) {
+                sdkFeaturesConfigs = new List<SdkFeaturesConfig>();
+            }
+
             foreach (SDK_Type type in Enum.GetValues(typeof(SDK_Type))) {
                 if (!sdkFeaturesConfigs.Exists(c => c.sdkType == type)) {
                     sdkFeaturesConfigs.Add(new SdkFeaturesConfig { sdkType = type });

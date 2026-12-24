@@ -3,6 +3,18 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.5.0] - 2026-12-24
+### Added
+- Remote Config defaults storage directly inside `ProjectSettings` via `remoteConfigDefaults` (`RemoteConfigDefaultEntry` with `key`, string `defaultValue`, and optional `comment`).
+- `ProjectSettings` now implements `IKeysStorage` with cached lookup, safe string-to-primitive conversion (`int`, `long`, `float`, `bool`) in `GetDefaultValue<T>`, non-mutating runtime overrides (`TryToAddDefaultValue`, `ClearRuntimeRemoteConfigOverrides`), duplicate/empty key protection, and helper methods (`HasRemoteConfigDefaults`, `HasRemoteConfigKey`, `GetRemoteConfigDefaultString`, `InvalidateRemoteConfigCache`).
+- Custom Inspector `ProjectSettingsEditor` in `Core.Editor`:
+  - Compact collapsible sections with persisted foldouts, summary header, validation badges, and Expand/Collapse All buttons.
+  - Fallback `Other Fields` section so newly added `ProjectSettings` fields remain visible automatically.
+  - Compact SDK Features Matrix and Platform Overrides cards with duplicate enum warnings and quick-add platform button.
+  - Remote Config Defaults editor with search (key/value/comment), `Issues Only` filter, duplicate/empty/whitespace/case-collision validation, duplicate-blocking Add form, one-click quick fixes (`Trim All Keys`, `Remove Empty`, `Deduplicate (Keep First)`), reordering, `Sort A-Z`, and `Copy JSON`.
+### Changed
+- `NazCore.Initialize` automatically falls back to `ProjectSettings` as `IKeysStorage` when `rcKeysStorage` is `null` and `ProjectSettings.HasRemoteConfigDefaults` is `true` (fully backwards-compatible for existing projects).
+
 ## [1.3.1] - 2026-12-17
 ### Added
 - New `SupportedPlatform` entries matching Playgama Bridge platform ids: `Lagged` (`lagged`), `Xiaomi` (`xiaomi`), `YouTube` (`youtube`), `MicrosoftStore` (`microsoft_store`), `Samsung` (`samsung`), `GameSnacks` (`gamesnacks`), `Facebook` (`facebook`), `Reddit` (`reddit`), `MSN` (`msn`).
