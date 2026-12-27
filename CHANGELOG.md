@@ -3,6 +3,19 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.6.0] - 2026-12-27
+### Added
+- Platform-specific Remote Config default overrides via `PlatformConfig.remoteConfigOverrides` (`RemoteConfigOverrideEntry`: `key`, string `defaultValue`, optional `comment`).
+- `ProjectSettings.SetRemoteConfigPlatform(SupportedPlatform)`, `ActiveRemoteConfigPlatform`, `GetDefaultValuesForPlatform(SupportedPlatform)`, and `GetRemoteConfigDefaultString(string key, SupportedPlatform platform, string fallback)`.
+- Priority resolution: Server Remote Config -> Runtime override (`TryToAddDefaultValue`) -> Platform override -> Global default (`remoteConfigDefaults`).
+- `NazCore.Initialize` automatically sets the active platform on `ProjectSettings` before loading Remote Config (whether passed explicitly or resolved from `_projectSettings`).
+- `ProjectSettingsEditor` support for platform overrides:
+  - Compact `RC:N` badge and validation status inside each platform card.
+  - Per-platform Remote Config Overrides editor with `Pick` dropdown (selecting from un-overridden global keys with their global default preview), duplicate-blocking `+ Add`, global default preview per row, and inline warnings/quick fixes (`Trim Keys`, `Remove Empty`, `Deduplicate`).
+  - Global Remote Config rows show `Platform overrides: ...` when overridden on any platform.
+  - `AddNextMissingPlatform` clears copied `remoteConfigOverrides` on newly added platform cards.
+  - Header and section validation totals include platform override errors and warnings.
+
 ## [1.5.0] - 2026-12-24
 ### Added
 - Remote Config defaults storage directly inside `ProjectSettings` via `remoteConfigDefaults` (`RemoteConfigDefaultEntry` with `key`, string `defaultValue`, and optional `comment`).

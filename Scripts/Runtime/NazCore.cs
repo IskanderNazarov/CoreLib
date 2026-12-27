@@ -110,15 +110,16 @@ public class NazCore {
     }
 
     private IKeysStorage ResolveKeysStorage(IKeysStorage explicitStorage) {
-        if (explicitStorage != null) {
-            return explicitStorage;
+        IKeysStorage resolved = explicitStorage;
+        if (resolved == null && _projectSettings != null && _projectSettings.HasRemoteConfigDefaults) {
+            resolved = _projectSettings;
         }
 
-        if (_projectSettings != null && _projectSettings.HasRemoteConfigDefaults) {
-            return _projectSettings;
+        if (resolved is ProjectSettings ps) {
+            ps.SetRemoteConfigPlatform(_platformActionProvider.GetCurrentPlatform());
         }
 
-        return null;
+        return resolved;
     }
 
     private bool IsIapSupported() {

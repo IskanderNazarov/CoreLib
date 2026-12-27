@@ -37,6 +37,17 @@ namespace _Data {
     }
 
     [Serializable]
+    public class RemoteConfigOverrideEntry {
+        [Tooltip("Remote Config key name to override for this platform.")]
+        public string key = "";
+        [Tooltip("Platform-specific default value stored as a string.")]
+        public string defaultValue = "";
+        [Tooltip("Optional note explaining why this platform uses a different default.")]
+        [TextArea(1, 2)]
+        public string comment = "";
+    }
+
+    [Serializable]
     public class PlatformConfig {
         public SupportedPlatform platform;
         public AdPlacementType allowedPlacements = AdPlacementType.All;
@@ -45,6 +56,8 @@ namespace _Data {
         public bool adsEnabled = true;
         [Tooltip("Are in-app purchases available on this platform.")]
         public bool iapEnabled = true;
+        [Tooltip("Optional Remote Config default overrides applied only on this platform.")]
+        public List<RemoteConfigOverrideEntry> remoteConfigOverrides = new List<RemoteConfigOverrideEntry>();
     }
 
     [Serializable]
@@ -110,10 +123,29 @@ namespace _Data {
         [NonSerialized] private Dictionary<string, object> _rcDefaultsCache;
         [NonSerialized] private List<string> _rcKeysCache;
         [NonSerialized] private Dictionary<string, object> _rcRuntimeOverrides;
+        [NonSerialized] private SupportedPlatform _activePlatform = SupportedPlatform.Unknown;
 
-        public bool HasRemoteConfigDefaults =>
-            (remoteConfigDefaults != null && remoteConfigDefaults.Count > 0) ||
-            (_rcRuntimeOverrides != null && _rcRuntimeOverrides.Count > 0);
+        public SupportedPlatform ActiveRemoteConfigPlatform => _activePlatform;
+
+        public bool HasRemoteConfigDefaults {
+            get {
+                if ((remoteConfigDefaults != null && remoteConfigDefaults.Count > 0) ||
+                    (_rcRuntimeOverrides != null && _rcRuntimeOverrides.Count > 0)) {
+                    return true;
+                }
+
+                if (platformConfigs != null) {
+                    for (int i = 0; i < platformConfigs.Count; i++) {
+                        var cfg = platformConfigs[i];
+                        if (cfg?.remoteConfigOverrides != null && cfg.remoteConfigOverrides.Count > 0) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
 
         // Метод для быстрого получения конфига
         public PlatformConfig GetAdConfig(SupportedPlatform currentPlatform) {
@@ -236,6 +268,33 @@ namespace _Data {
             return fallback;
         }
 
+        public void SetRemoteConfigPlatform(SupportedPlatform platform) {
+            if (_activePlatform == platform) {
+                return;
+            }
+
+            _activePlatform = platform;
+            InvalidateRemoteConfigCache();
+        }
+
+        public Dictionary<string, object> GetDefaultValuesForPlatform(SupportedPlatform platform) {
+            return BuildDefaultsDictionary(platform, logWarnings: false);
+        }
+
+        public string GetRemoteConfigDefaultString(string key, SupportedPlatform platform, string fallback = "") {
+            if (string.IsNullOrWhiteSpace(key)) {
+                return fallback;
+            }
+
+            var values = BuildDefaultsDictionary(platform, logWarnings: false);
+            if (values.TryGetValue(key, out var value) ||
+                values.TryGetValue(key.Trim(), out value)) {
+                return value?.ToString() ?? fallback;
+            }
+
+            return fallback;
+        }
+
         public void InvalidateRemoteConfigCache() {
             _rcDefaultsCache = null;
             _rcKeysCache = null;
@@ -246,39 +305,68 @@ namespace _Data {
                 return;
             }
 
-            _rcDefaultsCache = new Dictionary<string, object>();
-            var duplicateKeys = new HashSet<string>();
+            _rcDefaultsCache = BuildDefaultsDictionary(_activePlatform, logWarnings: true);
+            _rcKeysCache = new List<string>(_rcDefaultsCache.Keys);
+        }
 
+        private Dictionary<string, object> BuildDefaultsDictionary(SupportedPlatform platform, bool logWarnings) {
+            var result = new Dictionary<string, object>();
+            var duplicateGlobalKeys = logWarnings ? new HashSet<string>() : null;
+
+            // 1. Global defaults
             if (remoteConfigDefaults != null) {
                 for (int i = 0; i < remoteConfigDefaults.Count; i++) {
                     var entry = remoteConfigDefaults[i];
-                    if (entry == null) {
-                        continue;
-                    }
-
-                    if (string.IsNullOrWhiteSpace(entry.key)) {
+                    if (entry == null || string.IsNullOrWhiteSpace(entry.key)) {
                         continue;
                     }
 
                     var trimmedKey = entry.key.Trim();
-                    if (_rcDefaultsCache.ContainsKey(trimmedKey)) {
-                        if (duplicateKeys.Add(trimmedKey)) {
+                    if (result.ContainsKey(trimmedKey)) {
+                        if (logWarnings && duplicateGlobalKeys.Add(trimmedKey)) {
                             Debug.LogWarning($"[ProjectSettings] Duplicate Remote Config key '{trimmedKey}' at index {i}. Keeping the first value.");
                         }
                         continue;
                     }
 
-                    _rcDefaultsCache.Add(trimmedKey, entry.defaultValue ?? string.Empty);
+                    result.Add(trimmedKey, entry.defaultValue ?? string.Empty);
                 }
             }
 
+            // 2. Platform-specific overrides
+            if (platform != SupportedPlatform.Unknown && platformConfigs != null) {
+                var platformConfig = platformConfigs.Find(c => c != null && c.platform == platform);
+                if (platformConfig?.remoteConfigOverrides != null) {
+                    var seenOverrideKeys = new HashSet<string>();
+                    var duplicateOverrideKeys = logWarnings ? new HashSet<string>() : null;
+
+                    for (int i = 0; i < platformConfig.remoteConfigOverrides.Count; i++) {
+                        var entry = platformConfig.remoteConfigOverrides[i];
+                        if (entry == null || string.IsNullOrWhiteSpace(entry.key)) {
+                            continue;
+                        }
+
+                        var trimmedKey = entry.key.Trim();
+                        if (!seenOverrideKeys.Add(trimmedKey)) {
+                            if (logWarnings && duplicateOverrideKeys.Add(trimmedKey)) {
+                                Debug.LogWarning($"[ProjectSettings] Duplicate Remote Config override '{trimmedKey}' on platform '{platform}' at index {i}. Keeping the first override.");
+                            }
+                            continue;
+                        }
+
+                        result[trimmedKey] = entry.defaultValue ?? string.Empty;
+                    }
+                }
+            }
+
+            // 3. Runtime overrides (highest local priority; never mutates asset)
             if (_rcRuntimeOverrides != null) {
                 foreach (var kv in _rcRuntimeOverrides) {
-                    _rcDefaultsCache[kv.Key] = kv.Value ?? string.Empty;
+                    result[kv.Key] = kv.Value ?? string.Empty;
                 }
             }
 
-            _rcKeysCache = new List<string>(_rcDefaultsCache.Keys);
+            return result;
         }
 
         private static bool TryConvertString<T>(string str, out T result) {
@@ -318,6 +406,7 @@ namespace _Data {
         #endregion
 
         private void OnEnable() {
+            _activePlatform = SupportedPlatform.Unknown;
             InvalidateRemoteConfigCache();
         }
 

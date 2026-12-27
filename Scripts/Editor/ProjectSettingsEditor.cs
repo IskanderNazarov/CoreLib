@@ -48,6 +48,7 @@ namespace _Data.Editor {
         private bool _foldoutOther;
 
         private readonly Dictionary<int, bool> _expandedPlatforms = new Dictionary<int, bool>();
+        private readonly Dictionary<int, PlatformOverrideDraft> _platformOverrideDrafts = new Dictionary<int, PlatformOverrideDraft>();
 
         private string _rcSearchQuery = "";
         private bool _rcShowIssuesOnly;
@@ -128,11 +129,14 @@ namespace _Data.Editor {
             serializedObject.Update();
 
             var rcValidation = ValidateRemoteConfig(_remoteConfigDefaultsProp);
+            var globalDefaultsMap = BuildGlobalDefaultsMap(_remoteConfigDefaultsProp);
+            var platformOverrideIndex = BuildPlatformOverridesIndex(_platformConfigsProp);
+            var platformOverrideStats = ValidateAllPlatformOverrides(_platformConfigsProp, rcValidation.NormalizedKeys);
             var sdkDuplicateCount = CountDuplicateEnums(_sdkFeaturesProp, "sdkType");
             var platformDuplicateCount = CountDuplicateEnums(_platformConfigsProp, "platform");
 
-            int totalErrors = rcValidation.ErrorCount;
-            int totalWarnings = rcValidation.WarningCount + sdkDuplicateCount + platformDuplicateCount;
+            int totalErrors = rcValidation.ErrorCount + platformOverrideStats.ErrorCount;
+            int totalWarnings = rcValidation.WarningCount + platformOverrideStats.WarningCount + sdkDuplicateCount + platformDuplicateCount;
 
             DrawHeaderSummary(settings, totalErrors, totalWarnings);
 
@@ -158,10 +162,12 @@ namespace _Data.Editor {
                 "Platforms",
                 "Platforms",
                 ref _foldoutPlatforms,
-                $"{_platformConfigsProp.arraySize} platforms",
-                0,
-                platformDuplicateCount,
-                () => DrawPlatformsSection(platformDuplicateCount));
+                platformOverrideStats.TotalOverrides > 0
+                    ? $"{_platformConfigsProp.arraySize} platforms, {platformOverrideStats.TotalOverrides} RC ovr"
+                    : $"{_platformConfigsProp.arraySize} platforms",
+                platformOverrideStats.ErrorCount,
+                platformDuplicateCount + platformOverrideStats.WarningCount,
+                () => DrawPlatformsSection(platformDuplicateCount, globalDefaultsMap, rcValidation));
 
             DrawSection(
                 "Analytics",
@@ -179,7 +185,7 @@ namespace _Data.Editor {
                 $"{_remoteConfigDefaultsProp.arraySize} keys",
                 rcValidation.ErrorCount,
                 rcValidation.WarningCount,
-                () => DrawRemoteConfigSection(settings, rcValidation));
+                () => DrawRemoteConfigSection(settings, rcValidation, platformOverrideIndex));
 
             DrawSection(
                 "Editor Live Events Testing",
@@ -342,9 +348,12 @@ namespace _Data.Editor {
             }
         }
 
-        private void DrawPlatformsSection(int duplicatePlatformCount) {
+        private void DrawPlatformsSection(
+            int duplicatePlatformCount,
+            Dictionary<string, string> globalDefaultsMap,
+            RcValidationResult globalRcValidation) {
             if (_defaultConfigProp != null) {
-                DrawPlatformCard(_defaultConfigProp, "Default Fallback Config", -1, false, out _);
+                DrawPlatformCard(_defaultConfigProp, "Default Fallback Config", -1, false, globalDefaultsMap, globalRcValidation, out _);
             }
 
             EditorGUILayout.Space(4);
@@ -370,7 +379,7 @@ namespace _Data.Editor {
                 bool isDup = !seenPlatforms.Add(platformProp.enumValueIndex);
                 string title = Enum.GetName(typeof(SupportedPlatform), platformProp.enumValueIndex) ?? $"Index {i}";
 
-                DrawPlatformCard(item, title, i, isDup, out bool deleteClicked);
+                DrawPlatformCard(item, title, i, isDup, globalDefaultsMap, globalRcValidation, out bool deleteClicked);
                 if (deleteClicked) {
                     indexToDelete = i;
                 }
@@ -379,15 +388,27 @@ namespace _Data.Editor {
             if (indexToDelete >= 0) {
                 _platformConfigsProp.DeleteArrayElementAtIndex(indexToDelete);
                 _expandedPlatforms.Clear();
+                _platformOverrideDrafts.Clear();
             }
         }
 
-        private void DrawPlatformCard(SerializedProperty prop, string title, int index, bool isDuplicate, out bool deleteClicked) {
+        private void DrawPlatformCard(
+            SerializedProperty prop,
+            string title,
+            int index,
+            bool isDuplicate,
+            Dictionary<string, string> globalDefaultsMap,
+            RcValidationResult globalRcValidation,
+            out bool deleteClicked) {
             deleteClicked = false;
             var adsProp = prop.FindPropertyRelative("adsEnabled");
             var iapProp = prop.FindPropertyRelative("iapEnabled");
             var placementsProp = prop.FindPropertyRelative("allowedPlacements");
             var lbProp = prop.FindPropertyRelative("leaderboardID");
+            var overridesProp = index >= 0 ? prop.FindPropertyRelative("remoteConfigOverrides") : null;
+            var overridesValidation = overridesProp != null
+                ? ValidatePlatformOverrides(overridesProp, globalRcValidation.NormalizedKeys)
+                : null;
 
             bool expanded = _expandedPlatforms.TryGetValue(index, out var val) && val;
 
@@ -410,10 +431,16 @@ namespace _Data.Editor {
                     if (!string.IsNullOrEmpty(lbProp.stringValue)) {
                         flags += $"  LB:{lbProp.stringValue}";
                     }
+                    if (overridesProp != null && overridesProp.arraySize > 0) {
+                        flags += $"  RC:{overridesProp.arraySize}";
+                    }
                     if (isDuplicate) {
                         flags += "  [DUP]";
                     }
-                    GUILayout.Label(flags, isDuplicate ? _badgeWarnStyle : EditorStyles.miniLabel);
+                    bool hasOverrideErr = overridesValidation != null && overridesValidation.ErrorCount > 0;
+                    bool hasOverrideWarn = overridesValidation != null && overridesValidation.WarningCount > 0;
+                    var badgeStyle = (hasOverrideErr) ? _badgeErrorStyle : (isDuplicate || hasOverrideWarn) ? _badgeWarnStyle : EditorStyles.miniLabel;
+                    GUILayout.Label(flags, badgeStyle);
 
                     if (index >= 0) {
                         GUILayout.Space(4);
@@ -434,11 +461,197 @@ namespace _Data.Editor {
                         EditorGUILayout.PropertyField(adsProp, new GUIContent("Ads Enabled"));
                         EditorGUILayout.PropertyField(iapProp, new GUIContent("IAP Enabled"));
                     }
+
+                    if (overridesProp != null) {
+                        EditorGUILayout.Space(4);
+                        DrawPlatformRemoteConfigOverrides(index, title, overridesProp, overridesValidation, globalDefaultsMap);
+                    }
                     EditorGUI.indentLevel--;
                 }
             }
 
             GUI.backgroundColor = prevBg;
+        }
+
+        private void DrawPlatformRemoteConfigOverrides(
+            int platformIndex,
+            string platformName,
+            SerializedProperty overridesProp,
+            RcValidationResult validation,
+            Dictionary<string, string> globalDefaultsMap) {
+            if (!_platformOverrideDrafts.TryGetValue(platformIndex, out var draft)) {
+                draft = new PlatformOverrideDraft();
+                _platformOverrideDrafts[platformIndex] = draft;
+            }
+
+            EditorGUILayout.LabelField($"Remote Config Overrides ({overridesProp.arraySize})", EditorStyles.miniBoldLabel);
+
+            if (validation.ErrorCount > 0 || validation.WarningCount > 0) {
+                var sb = new StringBuilder();
+                if (validation.EmptyKeyCount > 0) sb.AppendLine($"• Empty keys: {validation.EmptyKeyCount}");
+                if (validation.DuplicateKeyCount > 0) sb.AppendLine($"• Duplicate keys: {validation.DuplicateKeyCount}");
+                if (validation.UnknownKeyCount > 0) sb.AppendLine($"• Keys missing in global defaults: {validation.UnknownKeyCount}");
+                if (validation.CaseCollisionCount > 0) sb.AppendLine($"• Case collisions: {validation.CaseCollisionCount}");
+                if (validation.WhitespaceKeyCount > 0) sb.AppendLine($"• Keys with leading/trailing spaces: {validation.WhitespaceKeyCount}");
+                EditorGUILayout.HelpBox(sb.ToString().TrimEnd(), validation.ErrorCount > 0 ? MessageType.Error : MessageType.Warning);
+
+                bool fixedAny = false;
+                using (new EditorGUILayout.HorizontalScope()) {
+                    if (validation.WhitespaceKeyCount > 0 && GUILayout.Button("Trim Keys", EditorStyles.miniButton)) {
+                        TrimKeysInList(overridesProp);
+                        fixedAny = true;
+                    }
+                    if (!fixedAny && validation.EmptyKeyCount > 0 && GUILayout.Button("Remove Empty", EditorStyles.miniButton)) {
+                        RemoveEmptyKeysInList(overridesProp);
+                        fixedAny = true;
+                    }
+                    if (!fixedAny && validation.DuplicateKeyCount > 0 && GUILayout.Button("Deduplicate", EditorStyles.miniButton)) {
+                        RemoveDuplicateKeysInList(overridesProp);
+                        fixedAny = true;
+                    }
+                }
+                if (fixedAny) {
+                    return;
+                }
+            }
+
+            // Add / Pick override bar
+            using (new EditorGUILayout.VerticalScope(_cardStyle)) {
+                string trimmedNewKey = (draft.key ?? "").Trim();
+                bool isEmpty = string.IsNullOrEmpty(trimmedNewKey);
+                bool isDuplicate = !isEmpty && validation.NormalizedKeys.Contains(trimmedNewKey);
+
+                using (new EditorGUILayout.HorizontalScope()) {
+                    float oldLabel = EditorGUIUtility.labelWidth;
+                    EditorGUIUtility.labelWidth = 30f;
+                    draft.key = EditorGUILayout.TextField("Key", draft.key);
+                    EditorGUIUtility.labelWidth = 28f;
+                    draft.value = EditorGUILayout.TextField("Val", draft.value, GUILayout.MaxWidth(110));
+                    EditorGUIUtility.labelWidth = oldLabel;
+
+                    if (GUILayout.Button("Pick", EditorStyles.miniButtonLeft, GUILayout.Width(38))) {
+                        ShowPlatformOverrideKeyMenu(platformIndex, globalDefaultsMap, validation.NormalizedKeys);
+                    }
+                    using (new EditorGUI.DisabledScope(isEmpty || isDuplicate)) {
+                        if (GUILayout.Button("+ Add", EditorStyles.miniButtonRight, GUILayout.Width(48))) {
+                            int newIdx = overridesProp.arraySize;
+                            overridesProp.InsertArrayElementAtIndex(newIdx);
+                            var elem = overridesProp.GetArrayElementAtIndex(newIdx);
+                            elem.FindPropertyRelative("key").stringValue = trimmedNewKey;
+                            elem.FindPropertyRelative("defaultValue").stringValue = draft.value ?? "";
+                            elem.FindPropertyRelative("comment").stringValue = draft.comment ?? "";
+                            draft.key = "";
+                            draft.value = "";
+                            draft.comment = "";
+                            GUI.FocusControl(null);
+                            return;
+                        }
+                    }
+                }
+
+                using (new EditorGUILayout.HorizontalScope()) {
+                    float oldLabel = EditorGUIUtility.labelWidth;
+                    EditorGUIUtility.labelWidth = 32f;
+                    draft.comment = EditorGUILayout.TextField("Note", draft.comment);
+                    EditorGUIUtility.labelWidth = oldLabel;
+                }
+
+                if (isDuplicate) {
+                    EditorGUILayout.HelpBox($"'{trimmedNewKey}' is already overridden on {platformName}.", MessageType.Error);
+                } else if (!isEmpty && !globalDefaultsMap.ContainsKey(trimmedNewKey)) {
+                    EditorGUILayout.HelpBox($"'{trimmedNewKey}' is not in global Remote Config Defaults (will act as platform-only key).", MessageType.Info);
+                }
+            }
+
+            // Override rows
+            int deleteOverrideIndex = -1;
+            int prevIndent = EditorGUI.indentLevel;
+            EditorGUI.indentLevel = 0;
+
+            for (int i = 0; i < overridesProp.arraySize; i++) {
+                var elem = overridesProp.GetArrayElementAtIndex(i);
+                var keyProp = elem.FindPropertyRelative("key");
+                var valProp = elem.FindPropertyRelative("defaultValue");
+                var commentProp = elem.FindPropertyRelative("comment");
+
+                var issue = validation.GetIssue(i);
+                string trimmedKey = (keyProp.stringValue ?? "").Trim();
+                bool hasGlobal = globalDefaultsMap.TryGetValue(trimmedKey, out var globalVal);
+
+                Color prevBg = GUI.backgroundColor;
+                if ((issue & RcIssueFlags.ErrorMask) != 0) {
+                    GUI.backgroundColor = new Color(1f, 0.78f, 0.78f);
+                } else if ((issue & RcIssueFlags.WarningMask) != 0) {
+                    GUI.backgroundColor = new Color(1f, 0.92f, 0.68f);
+                }
+
+                using (new EditorGUILayout.VerticalScope(_cardStyle)) {
+                    using (new EditorGUILayout.HorizontalScope()) {
+                        EditorGUILayout.PropertyField(keyProp, GUIContent.none, GUILayout.MinWidth(95), GUILayout.ExpandWidth(true));
+                        GUILayout.Space(4);
+                        EditorGUILayout.PropertyField(valProp, GUIContent.none, GUILayout.MinWidth(60), GUILayout.MaxWidth(120));
+                        if (GUILayout.Button("×", EditorStyles.miniButton, GUILayout.Width(20))) {
+                            deleteOverrideIndex = i;
+                        }
+                    }
+
+                    using (new EditorGUILayout.HorizontalScope()) {
+                        GUILayout.Label("Note", _commentLabelStyle, GUILayout.Width(32));
+                        commentProp.stringValue = EditorGUILayout.TextField(commentProp.stringValue, EditorStyles.miniTextField);
+                    }
+
+                    string globalHint = hasGlobal ? $"Global: \"{globalVal}\"" : "Platform-only key (not in global defaults)";
+                    GUILayout.Label(globalHint, EditorStyles.miniLabel);
+
+                    if (issue != RcIssueFlags.None) {
+                        bool isErr = (issue & RcIssueFlags.ErrorMask) != 0;
+                        GUILayout.Label(BuildIssueMessage(issue), isErr ? _badgeErrorStyle : _badgeWarnStyle);
+                    }
+                }
+
+                GUI.backgroundColor = prevBg;
+            }
+
+            EditorGUI.indentLevel = prevIndent;
+
+            if (deleteOverrideIndex >= 0) {
+                overridesProp.DeleteArrayElementAtIndex(deleteOverrideIndex);
+            }
+        }
+
+        private void ShowPlatformOverrideKeyMenu(
+            int platformIndex,
+            Dictionary<string, string> globalDefaultsMap,
+            HashSet<string> existingOverrides) {
+            var menu = new GenericMenu();
+            var availableKeys = new List<string>();
+            foreach (var kv in globalDefaultsMap) {
+                if (!existingOverrides.Contains(kv.Key)) {
+                    availableKeys.Add(kv.Key);
+                }
+            }
+            availableKeys.Sort(StringComparer.OrdinalIgnoreCase);
+
+            if (availableKeys.Count == 0) {
+                menu.AddDisabledItem(new GUIContent("All global keys are already overridden"));
+            } else {
+                foreach (var key in availableKeys) {
+                    var capturedKey = key;
+                    var capturedDefault = globalDefaultsMap[key];
+                    var label = $"{capturedKey}  (global: \"{capturedDefault}\")";
+                    menu.AddItem(new GUIContent(label), false, () => {
+                        if (!_platformOverrideDrafts.TryGetValue(platformIndex, out var draft)) {
+                            draft = new PlatformOverrideDraft();
+                            _platformOverrideDrafts[platformIndex] = draft;
+                        }
+                        draft.key = capturedKey;
+                        draft.value = capturedDefault;
+                        Repaint();
+                    });
+                }
+            }
+
+            menu.ShowAsContext();
         }
 
         private void AddNextMissingPlatform() {
@@ -466,6 +679,7 @@ namespace _Data.Editor {
             elem.FindPropertyRelative("leaderboardID").stringValue = "";
             elem.FindPropertyRelative("adsEnabled").boolValue = true;
             elem.FindPropertyRelative("iapEnabled").boolValue = true;
+            elem.FindPropertyRelative("remoteConfigOverrides")?.ClearArray();
             _expandedPlatforms[idx] = true;
         }
 
@@ -485,7 +699,10 @@ namespace _Data.Editor {
             }
         }
 
-        private void DrawRemoteConfigSection(ProjectSettings settings, RcValidationResult validation) {
+        private void DrawRemoteConfigSection(
+            ProjectSettings settings,
+            RcValidationResult validation,
+            Dictionary<string, List<string>> platformOverrideIndex) {
             if (DrawRcValidationBanner(validation)) {
                 return;
             }
@@ -585,6 +802,13 @@ namespace _Data.Editor {
                     using (new EditorGUILayout.HorizontalScope()) {
                         GUILayout.Label("Note", _commentLabelStyle, GUILayout.Width(32));
                         commentProp.stringValue = EditorGUILayout.TextField(commentProp.stringValue, EditorStyles.miniTextField);
+                    }
+
+                    string trimmedGlobalKey = (keyProp.stringValue ?? "").Trim();
+                    if (!string.IsNullOrEmpty(trimmedGlobalKey) &&
+                        platformOverrideIndex.TryGetValue(trimmedGlobalKey, out var overridesSummary) &&
+                        overridesSummary.Count > 0) {
+                        GUILayout.Label($"Platform overrides: {string.Join(", ", overridesSummary)}", _commentLabelStyle);
                     }
 
                     if (issue != RcIssueFlags.None) {
@@ -898,12 +1122,137 @@ namespace _Data.Editor {
             return result;
         }
 
+        private static void TrimKeysInList(SerializedProperty listProp) {
+            for (int i = 0; i < listProp.arraySize; i++) {
+                var keyProp = listProp.GetArrayElementAtIndex(i).FindPropertyRelative("key");
+                if (keyProp.stringValue != null) {
+                    var trimmed = keyProp.stringValue.Trim();
+                    if (trimmed != keyProp.stringValue) {
+                        keyProp.stringValue = trimmed;
+                    }
+                }
+            }
+        }
+
+        private static void RemoveEmptyKeysInList(SerializedProperty listProp) {
+            for (int i = listProp.arraySize - 1; i >= 0; i--) {
+                var keyProp = listProp.GetArrayElementAtIndex(i).FindPropertyRelative("key");
+                if (string.IsNullOrWhiteSpace(keyProp.stringValue)) {
+                    listProp.DeleteArrayElementAtIndex(i);
+                }
+            }
+        }
+
+        private static void RemoveDuplicateKeysInList(SerializedProperty listProp) {
+            var seen = new HashSet<string>();
+            for (int i = 0; i < listProp.arraySize;) {
+                var keyProp = listProp.GetArrayElementAtIndex(i).FindPropertyRelative("key");
+                var normalized = (keyProp.stringValue ?? "").Trim();
+                if (!string.IsNullOrEmpty(normalized) && !seen.Add(normalized)) {
+                    listProp.DeleteArrayElementAtIndex(i);
+                } else {
+                    i++;
+                }
+            }
+        }
+
+        private static Dictionary<string, string> BuildGlobalDefaultsMap(SerializedProperty globalListProp) {
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (globalListProp == null) {
+                return map;
+            }
+            for (int i = 0; i < globalListProp.arraySize; i++) {
+                var elem = globalListProp.GetArrayElementAtIndex(i);
+                var trimmedKey = (elem.FindPropertyRelative("key").stringValue ?? "").Trim();
+                if (!string.IsNullOrEmpty(trimmedKey) && !map.ContainsKey(trimmedKey)) {
+                    map[trimmedKey] = elem.FindPropertyRelative("defaultValue").stringValue ?? "";
+                }
+            }
+            return map;
+        }
+
+        private static Dictionary<string, List<string>> BuildPlatformOverridesIndex(SerializedProperty platformConfigsProp) {
+            var index = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            if (platformConfigsProp == null) {
+                return index;
+            }
+
+            for (int i = 0; i < platformConfigsProp.arraySize; i++) {
+                var platformItem = platformConfigsProp.GetArrayElementAtIndex(i);
+                var platformName = Enum.GetName(typeof(SupportedPlatform), platformItem.FindPropertyRelative("platform").enumValueIndex) ?? $"#{i}";
+                var overridesProp = platformItem.FindPropertyRelative("remoteConfigOverrides");
+                if (overridesProp == null) {
+                    continue;
+                }
+
+                for (int j = 0; j < overridesProp.arraySize; j++) {
+                    var elem = overridesProp.GetArrayElementAtIndex(j);
+                    var key = (elem.FindPropertyRelative("key").stringValue ?? "").Trim();
+                    if (string.IsNullOrEmpty(key)) {
+                        continue;
+                    }
+                    var val = elem.FindPropertyRelative("defaultValue").stringValue ?? "";
+                    if (!index.TryGetValue(key, out var list)) {
+                        list = new List<string>();
+                        index[key] = list;
+                    }
+                    list.Add($"{platformName}={val}");
+                }
+            }
+
+            return index;
+        }
+
+        private static PlatformOverrideStats ValidateAllPlatformOverrides(
+            SerializedProperty platformConfigsProp,
+            HashSet<string> globalKeys) {
+            var stats = new PlatformOverrideStats();
+            if (platformConfigsProp == null) {
+                return stats;
+            }
+
+            for (int i = 0; i < platformConfigsProp.arraySize; i++) {
+                var overridesProp = platformConfigsProp.GetArrayElementAtIndex(i).FindPropertyRelative("remoteConfigOverrides");
+                if (overridesProp == null || overridesProp.arraySize == 0) {
+                    continue;
+                }
+
+                stats.TotalOverrides += overridesProp.arraySize;
+                var validation = ValidatePlatformOverrides(overridesProp, globalKeys);
+                stats.ErrorCount += validation.ErrorCount;
+                stats.WarningCount += validation.WarningCount;
+            }
+
+            return stats;
+        }
+
+        private static RcValidationResult ValidatePlatformOverrides(
+            SerializedProperty overridesProp,
+            HashSet<string> globalKeys) {
+            var result = ValidateRemoteConfig(overridesProp);
+            if (overridesProp == null || globalKeys == null) {
+                return result;
+            }
+
+            for (int i = 0; i < overridesProp.arraySize; i++) {
+                var trimmed = (overridesProp.GetArrayElementAtIndex(i).FindPropertyRelative("key").stringValue ?? "").Trim();
+                if (!string.IsNullOrEmpty(trimmed) && !globalKeys.Contains(trimmed)) {
+                    var flags = result.GetIssue(i) | RcIssueFlags.UnknownGlobalKey;
+                    result.IssuesByIndex[i] = flags;
+                    result.UnknownKeyCount++;
+                }
+            }
+
+            return result;
+        }
+
         private static string BuildIssueMessage(RcIssueFlags flags) {
             var parts = new List<string>();
             if ((flags & RcIssueFlags.Empty) != 0) parts.Add("Key is empty");
             if ((flags & RcIssueFlags.Duplicate) != 0) parts.Add("Duplicate key");
             if ((flags & RcIssueFlags.CaseCollision) != 0) parts.Add("Case-insensitive collision");
             if ((flags & RcIssueFlags.Whitespace) != 0) parts.Add("Leading/trailing spaces");
+            if ((flags & RcIssueFlags.UnknownGlobalKey) != 0) parts.Add("Not in global defaults (platform-only)");
             return string.Join(" | ", parts);
         }
 
@@ -914,9 +1263,22 @@ namespace _Data.Editor {
             Duplicate = 1 << 1,
             Whitespace = 1 << 2,
             CaseCollision = 1 << 3,
+            UnknownGlobalKey = 1 << 4,
 
             ErrorMask = Empty | Duplicate,
-            WarningMask = Whitespace | CaseCollision
+            WarningMask = Whitespace | CaseCollision | UnknownGlobalKey
+        }
+
+        private class PlatformOverrideDraft {
+            public string key = "";
+            public string value = "";
+            public string comment = "";
+        }
+
+        private struct PlatformOverrideStats {
+            public int TotalOverrides;
+            public int ErrorCount;
+            public int WarningCount;
         }
 
         private class RcValidationResult {
@@ -928,9 +1290,10 @@ namespace _Data.Editor {
             public int DuplicateKeyCount;
             public int WhitespaceKeyCount;
             public int CaseCollisionCount;
+            public int UnknownKeyCount;
 
             public int ErrorCount => EmptyKeyCount + DuplicateKeyCount;
-            public int WarningCount => WhitespaceKeyCount + CaseCollisionCount;
+            public int WarningCount => WhitespaceKeyCount + CaseCollisionCount + UnknownKeyCount;
 
             public RcIssueFlags GetIssue(int index) {
                 return IssuesByIndex.TryGetValue(index, out var flags) ? flags : RcIssueFlags.None;
