@@ -48,7 +48,6 @@ namespace _Data.Editor {
         private bool _foldoutOther;
 
         private readonly Dictionary<int, bool> _expandedPlatforms = new Dictionary<int, bool>();
-        private readonly Dictionary<int, PlatformOverrideDraft> _platformOverrideDrafts = new Dictionary<int, PlatformOverrideDraft>();
 
         private string _rcSearchQuery = "";
         private bool _rcShowIssuesOnly;
@@ -200,6 +199,7 @@ namespace _Data.Editor {
 
             if (serializedObject.ApplyModifiedProperties()) {
                 settings.InvalidateRemoteConfigCache();
+                EditorUtility.SetDirty(settings);
             }
         }
 
@@ -388,7 +388,6 @@ namespace _Data.Editor {
             if (indexToDelete >= 0) {
                 _platformConfigsProp.DeleteArrayElementAtIndex(indexToDelete);
                 _expandedPlatforms.Clear();
-                _platformOverrideDrafts.Clear();
             }
         }
 
@@ -479,11 +478,6 @@ namespace _Data.Editor {
             SerializedProperty overridesProp,
             RcValidationResult validation,
             Dictionary<string, string> globalDefaultsMap) {
-            if (!_platformOverrideDrafts.TryGetValue(platformIndex, out var draft)) {
-                draft = new PlatformOverrideDraft();
-                _platformOverrideDrafts[platformIndex] = draft;
-            }
-
             EditorGUILayout.LabelField($"Remote Config Overrides ({overridesProp.arraySize})", EditorStyles.miniBoldLabel);
 
             if (validation.ErrorCount > 0 || validation.WarningCount > 0) {
@@ -515,52 +509,26 @@ namespace _Data.Editor {
                 }
             }
 
-            // Add / Pick override bar
-            using (new EditorGUILayout.VerticalScope(_cardStyle)) {
-                string trimmedNewKey = (draft.key ?? "").Trim();
-                bool isEmpty = string.IsNullOrEmpty(trimmedNewKey);
-                bool isDuplicate = !isEmpty && validation.NormalizedKeys.Contains(trimmedNewKey);
-
-                using (new EditorGUILayout.HorizontalScope()) {
-                    float oldLabel = EditorGUIUtility.labelWidth;
-                    EditorGUIUtility.labelWidth = 30f;
-                    draft.key = EditorGUILayout.TextField("Key", draft.key);
-                    EditorGUIUtility.labelWidth = 28f;
-                    draft.value = EditorGUILayout.TextField("Val", draft.value, GUILayout.MaxWidth(110));
-                    EditorGUIUtility.labelWidth = oldLabel;
-
-                    if (GUILayout.Button("Pick", EditorStyles.miniButtonLeft, GUILayout.Width(38))) {
-                        ShowPlatformOverrideKeyMenu(platformIndex, globalDefaultsMap, validation.NormalizedKeys);
-                    }
-                    using (new EditorGUI.DisabledScope(isEmpty || isDuplicate)) {
-                        if (GUILayout.Button("+ Add", EditorStyles.miniButtonRight, GUILayout.Width(48))) {
-                            int newIdx = overridesProp.arraySize;
-                            overridesProp.InsertArrayElementAtIndex(newIdx);
-                            var elem = overridesProp.GetArrayElementAtIndex(newIdx);
-                            elem.FindPropertyRelative("key").stringValue = trimmedNewKey;
-                            elem.FindPropertyRelative("defaultValue").stringValue = draft.value ?? "";
-                            elem.FindPropertyRelative("comment").stringValue = draft.comment ?? "";
-                            draft.key = "";
-                            draft.value = "";
-                            draft.comment = "";
-                            GUI.FocusControl(null);
-                            return;
-                        }
-                    }
+            // Immediate serialized creation — no temporary draft fields that could be lost on deselection
+            using (new EditorGUILayout.HorizontalScope()) {
+                if (GUILayout.Button("Pick Global Key ▾", EditorStyles.miniButtonLeft)) {
+                    ShowPlatformOverrideKeyMenu(platformIndex, globalDefaultsMap, validation.NormalizedKeys);
                 }
-
-                using (new EditorGUILayout.HorizontalScope()) {
-                    float oldLabel = EditorGUIUtility.labelWidth;
-                    EditorGUIUtility.labelWidth = 32f;
-                    draft.comment = EditorGUILayout.TextField("Note", draft.comment);
-                    EditorGUIUtility.labelWidth = oldLabel;
+                if (GUILayout.Button("+ Add Custom", EditorStyles.miniButtonRight, GUILayout.Width(96))) {
+                    int newIdx = overridesProp.arraySize;
+                    overridesProp.InsertArrayElementAtIndex(newIdx);
+                    var elem = overridesProp.GetArrayElementAtIndex(newIdx);
+                    elem.FindPropertyRelative("key").stringValue = "";
+                    elem.FindPropertyRelative("defaultValue").stringValue = "";
+                    elem.FindPropertyRelative("comment").stringValue = "";
+                    GUI.FocusControl(null);
+                    return;
                 }
+            }
 
-                if (isDuplicate) {
-                    EditorGUILayout.HelpBox($"'{trimmedNewKey}' is already overridden on {platformName}.", MessageType.Error);
-                } else if (!isEmpty && !globalDefaultsMap.ContainsKey(trimmedNewKey)) {
-                    EditorGUILayout.HelpBox($"'{trimmedNewKey}' is not in global Remote Config Defaults (will act as platform-only key).", MessageType.Info);
-                }
+            if (overridesProp.arraySize == 0) {
+                EditorGUILayout.LabelField($"No overrides for {platformName} (uses global defaults).", EditorStyles.miniLabel);
+                return;
             }
 
             // Override rows
@@ -640,12 +608,30 @@ namespace _Data.Editor {
                     var capturedDefault = globalDefaultsMap[key];
                     var label = $"{capturedKey}  (global: \"{capturedDefault}\")";
                     menu.AddItem(new GUIContent(label), false, () => {
-                        if (!_platformOverrideDrafts.TryGetValue(platformIndex, out var draft)) {
-                            draft = new PlatformOverrideDraft();
-                            _platformOverrideDrafts[platformIndex] = draft;
+                        var settings = target as ProjectSettings;
+                        if (settings == null || settings.platformConfigs == null || platformIndex < 0 || platformIndex >= settings.platformConfigs.Count) {
+                            return;
                         }
-                        draft.key = capturedKey;
-                        draft.value = capturedDefault;
+
+                        var cfg = settings.platformConfigs[platformIndex];
+                        if (cfg == null) {
+                            return;
+                        }
+
+                        cfg.remoteConfigOverrides ??= new List<RemoteConfigOverrideEntry>();
+                        if (cfg.remoteConfigOverrides.Exists(e => e != null && string.Equals((e.key ?? "").Trim(), capturedKey, StringComparison.Ordinal))) {
+                            return;
+                        }
+
+                        Undo.RecordObject(settings, "Add Remote Config Override");
+                        cfg.remoteConfigOverrides.Add(new RemoteConfigOverrideEntry {
+                            key = capturedKey,
+                            defaultValue = capturedDefault,
+                            comment = ""
+                        });
+                        EditorUtility.SetDirty(settings);
+                        settings.InvalidateRemoteConfigCache();
+                        serializedObject.Update();
                         Repaint();
                     });
                 }
@@ -923,10 +909,14 @@ namespace _Data.Editor {
                     EditorGUIUtility.labelWidth = oldLabel;
                 }
 
+                bool hasDraftText = !string.IsNullOrEmpty(_newRcKey) || !string.IsNullOrEmpty(_newRcValue) || !string.IsNullOrEmpty(_newRcComment);
+
                 if (isDuplicate) {
                     EditorGUILayout.HelpBox($"Key '{trimmedNewKey}' already exists. Duplicate keys are blocked.", MessageType.Error);
                 } else if (hasCaseCollision) {
                     EditorGUILayout.HelpBox($"Key '{trimmedNewKey}' differs only by letter case from an existing key.", MessageType.Warning);
+                } else if (hasDraftText) {
+                    EditorGUILayout.HelpBox("Unsaved draft — click '+ Add' to save this key into ProjectSettings.", MessageType.Warning);
                 }
             }
             return added;
@@ -1267,12 +1257,6 @@ namespace _Data.Editor {
 
             ErrorMask = Empty | Duplicate,
             WarningMask = Whitespace | CaseCollision | UnknownGlobalKey
-        }
-
-        private class PlatformOverrideDraft {
-            public string key = "";
-            public string value = "";
-            public string comment = "";
         }
 
         private struct PlatformOverrideStats {

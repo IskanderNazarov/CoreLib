@@ -3,6 +3,14 @@ All notable changes to this package will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.6.1] - 2026-12-29
+### Fixed
+- `ProjectSettingsEditor`: removed the temporary in-memory draft form (`_platformOverrideDrafts`) from per-platform Remote Config Overrides so edits can no longer be lost when pressing `Ctrl+S` or switching assets.
+  - `Pick Global Key ▾` now immediately creates a serialized `RemoteConfigOverrideEntry` (with Undo, `SetDirty`, and cache invalidation).
+  - `+ Add Custom` immediately appends a serialized entry edited directly in place.
+  - Calls `EditorUtility.SetDirty(settings)` when `serializedObject.ApplyModifiedProperties()` reports changes.
+  - Added an `"Unsaved draft"` warning in the global `Add Remote Config Key` form when draft fields contain text not yet added with `+ Add`.
+
 ## [1.6.0] - 2026-12-27
 ### Added
 - Platform-specific Remote Config default overrides via `PlatformConfig.remoteConfigOverrides` (`RemoteConfigOverrideEntry`: `key`, string `defaultValue`, optional `comment`).
