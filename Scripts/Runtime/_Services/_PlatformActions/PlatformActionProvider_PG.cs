@@ -37,6 +37,8 @@ namespace _Services._PlatformActions {
                 "playgama_sandbox" => SupportedPlatform.Playgama,
                 "portal" => SupportedPlatform.Playgama,
                 "standalone" => SupportedPlatform.Playgama,
+                "qa_tool" => SupportedPlatform.Playgama,
+                "mock" => SupportedPlatform.Playgama,
                 "lagged" => SupportedPlatform.Lagged,
                 "xiaomi" => SupportedPlatform.Xiaomi,
                 "youtube" => SupportedPlatform.YouTube,
